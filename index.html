@@ -1,0 +1,790 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinSight AI — UAE Financial Document RAG</title>
+<!-- PDF.js loaded at end of body -->
+<style>
+:root {
+  --bg: #f8f9fb; --text: #1a1f2e; --panel: #eef1f5; --card: #fff;
+  --border: #dde1e7; --muted: #6b7280; --accent: #b8860b; --accent2: #d4a017;
+  --header-bg: #0d1b2a; --header-text: #f0e6d3; --user-msg: #e8edf5;
+  --bot-msg: #fff; --code-bg: #f4f5f7; --cite: #8b6508; --warn: #d97706;
+  --rag-bg: #fefce8; --danger: #c44; --danger-hover: #a33;
+  --overlay: rgba(0,0,0,.5); --header-btn-border: rgba(255,255,255,.2);
+  --header-btn-hover: rgba(255,255,255,.1); --send-text: #0d1b2a;
+  --status-off: #ccc; --toast-bg: #1a1f2e; --toast-text: #fff;
+  --focus-ring: rgba(184,134,11,.5);
+  font-size: 16px;
+}
+.dark {
+  --bg: #0b1220; --text: #e2e8f2; --panel: #131c2e; --card: #182236;
+  --border: #263350; --muted: #8896b0; --accent: #d4a017; --accent2: #e6b422;
+  --header-bg: #060e1c; --header-text: #f0e6d3; --user-msg: #1a2740;
+  --bot-msg: #182236; --code-bg: #111a2c; --cite: #e6b422; --warn: #f5b14a;
+  --rag-bg: #1a1a0a; --danger: #e55; --danger-hover: #f77;
+  --overlay: rgba(0,0,0,.6); --header-btn-border: rgba(255,255,255,.15);
+  --header-btn-hover: rgba(255,255,255,.08); --send-text: #0d1b2a;
+  --status-off: #556; --toast-bg: #e2e8f2; --toast-text: #0b1220;
+  --focus-ring: rgba(212,160,23,.5);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column;
+  transition: background .3s, color .3s;
+}
+/* Focus indicators */
+:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+header {
+  background: var(--header-bg); color: var(--header-text); padding: 0.625rem 1.25rem;
+  display: flex; justify-content: space-between; align-items: center;
+  border-bottom: 2px solid var(--accent); flex-shrink: 0;
+}
+.brand { display: flex; align-items: center; gap: 0.625rem; }
+.logo {
+  width: 2.125rem; height: 2.125rem; border-radius: 0.375rem;
+  background: linear-gradient(135deg, var(--accent), var(--accent2));
+  display: grid; place-items: center; font-weight: 800; font-size: 0.8125rem; color: var(--send-text);
+}
+header h1 { font-size: 0.9375rem; font-weight: 600; }
+header h1 span { color: var(--accent2); }
+.header-actions { display: flex; gap: 0.5rem; align-items: center; }
+.header-actions button {
+  font-size: 0.75rem; padding: 0.5rem 0.875rem; border: 1px solid var(--header-btn-border);
+  background: transparent; color: var(--header-text); cursor: pointer; border-radius: 0.25rem;
+  text-decoration: none; min-height: 2.75rem;
+}
+.header-actions button:hover { background: var(--header-btn-hover); }
+
+main { display: flex; flex: 1; overflow: hidden; }
+
+#left { width: 300px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; flex-shrink: 0; }
+.panel-section { padding: 0.75rem; border-bottom: 1px solid var(--border); }
+.panel-section h3 { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 0.5rem; }
+.upload-btn {
+  display: block; padding: 0.75rem; text-align: center; border: 1px dashed var(--border);
+  cursor: pointer; font-size: 0.75rem; border-radius: 0.375rem; color: var(--muted); min-height: 2.75rem;
+}
+.upload-btn:hover { border-color: var(--accent); color: var(--accent); }
+#doc-list { list-style: none; overflow-y: auto; flex: 1; }
+.doc-item {
+  padding: 0.75rem; border-bottom: 1px solid var(--border); cursor: pointer;
+  display: flex; justify-content: space-between; align-items: center; font-size: 0.75rem; min-height: 2.75rem;
+}
+.doc-item:hover { background: var(--border); }
+.doc-item:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.doc-item .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.doc-item .meta { font-size: 0.625rem; color: var(--muted); margin: 0 0.375rem; }
+.doc-item .del { color: var(--danger); background: none; border: none; font-size: 0.875rem; cursor: pointer; padding: 0.25rem 0.5rem; min-height: 1.75rem; min-width: 1.75rem; }
+.doc-item .del:hover { color: var(--danger-hover); }
+.doc-item.indexing .meta { color: var(--warn); }
+.doc-item.indexed .meta { color: var(--accent2); }
+
+#viewer-panel { flex: 1; display: flex; flex-direction: column; border-right: 1px solid var(--border); background: var(--bg); min-width: 350px; }
+.viewer-header { display: flex; align-items: center; gap: 0.5rem; padding: 0.5rem 0.75rem; background: var(--panel); border-bottom: 1px solid var(--border); font-size: 0.6875rem; flex-shrink: 0; }
+.viewer-header span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; font-weight: 500; }
+.viewer-nav { display: flex; gap: 0.25rem; align-items: center; }
+.viewer-nav button { font-size: 0.625rem; padding: 0.5rem 0.75rem; background: var(--card); border: 1px solid var(--border); color: var(--text); cursor: pointer; border-radius: 0.1875rem; min-height: 2.75rem; }
+.viewer-nav button:disabled { opacity: .4; cursor: not-allowed; }
+.viewer-canvas-wrap { flex: 1; overflow: auto; padding: 1rem; display: flex; justify-content: center; align-items: flex-start; background: var(--panel); position: relative; }
+.viewer-placeholder { text-align: center; margin-top: 5rem; color: var(--muted); }
+.viewer-placeholder .ph-icon { font-size: 3rem; margin-bottom: 1rem; opacity: .25; }
+.viewer-placeholder .ph-sub { font-size: 0.6875rem; }
+.viewer-loading { display: none; position: absolute; inset: 0; background: var(--panel); justify-content: center; align-items: center; font-size: 0.75rem; color: var(--muted); }
+.viewer-loading.show { display: flex; }
+#viewer-canvas { display: none; max-width: 100%; height: auto; box-shadow: 0 2px 16px rgba(0,0,0,.12); border-radius: 2px; }
+#viewer-canvas.show { display: block; }
+#right { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.api-bar {
+  padding: 0.5rem 0.875rem; border-bottom: 1px solid var(--border); background: var(--panel);
+  display: flex; gap: 0.5rem; align-items: center; font-size: 0.6875rem; flex-wrap: wrap;
+}
+.api-bar label { color: var(--muted); white-space: nowrap; }
+.api-bar input, .api-bar select {
+  padding: 0.375rem 0.5rem; font-size: 0.6875rem; font-family: ui-monospace, monospace;
+  border: 1px solid var(--border); background: var(--card); color: var(--text); border-radius: 0.25rem; min-height: 2.25rem;
+}
+.api-bar input { flex: 1; min-width: 120px; max-width: 200px; }
+.api-bar select { flex: 1; min-width: 140px; max-width: 180px; }
+.api-bar button { font-size: 0.625rem; padding: 0.5rem 0.75rem; background: var(--card); border: 1px solid var(--border); color: var(--text); cursor: pointer; border-radius: 0.25rem; min-height: 2.75rem; }
+.status-dot { display: inline-block; width: 0.5rem; height: 0.5rem; border-radius: 50%; background: var(--status-off); flex-shrink: 0; }
+.status-dot.on { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+.status-dot.indexing { background: var(--warn); animation: pulse .8s infinite; }
+@keyframes pulse { 50% { opacity: .4; } }
+
+#chat-area { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+#chat-msgs { flex: 1; overflow-y: auto; padding: 1rem; display: flex; flex-direction: column; gap: 0.75rem; font-size: 0.8125rem; line-height: 1.6; }
+.msg { padding: 0.75rem 1rem; border-radius: 0.5rem; }
+.msg.user { background: var(--user-msg); border: 1px solid var(--border); align-self: flex-end; max-width: 80%; }
+.msg.bot { background: var(--bot-msg); border: 1px solid var(--border); border-left: 3px solid var(--accent); }
+.msg.bot h1,.msg.bot h2,.msg.bot h3,.msg.bot h4 { margin: 0.5rem 0 0.25rem; font-size: 0.875rem; }
+.msg.bot ul,.msg.bot ol { margin: 0.25rem 0 0.5rem; padding-left: 1.25rem; }
+.msg.bot li { margin: 0.125rem 0; }
+.msg.bot p { margin: 0.25rem 0; }
+.msg.bot table { border-collapse: collapse; width: 100%; margin: 0.375rem 0; font-size: 0.6875rem; }
+.msg.bot th,.msg.bot td { border: 1px solid var(--border); padding: 0.1875rem 0.375rem; text-align: left; }
+.msg.bot th { background: var(--user-msg); font-weight: 600; }
+.msg.bot code { background: var(--code-bg); padding: 0.0625rem 0.25rem; border-radius: 0.1875rem; font-size: 0.6875rem; font-family: ui-monospace, monospace; }
+.msg.bot pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 0.25rem; padding: 0.5rem; overflow-x: auto; margin: 0.25rem 0; font-size: 0.6875rem; }
+.msg.bot pre code { background: none; padding: 0; }
+.msg.bot strong { font-weight: 600; }
+.msg.bot blockquote { border-left: 2px solid var(--accent); margin: 0.25rem 0; padding: 0.125rem 0.5rem; color: var(--muted); }
+.citation { color: var(--cite); font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 0.15em; text-decoration-color: var(--cite); text-decoration-thickness: 1px; }
+.citation:hover { text-decoration-thickness: 2px; }
+.citation:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; border-radius: 2px; }
+.agent-log { font-size: 0.625rem; color: var(--muted); background: var(--rag-bg); border: 1px solid var(--border); border-radius: 0.25rem; padding: 0.375rem 0.625rem; margin: 0.25rem 0; font-family: ui-monospace, monospace; }
+.agent-log span { color: var(--accent); font-weight: 600; }
+.chat-input-row { padding: 0.75rem; border-top: 1px solid var(--border); display: flex; gap: 0.5rem; background: var(--panel); }
+#chat-input { flex: 1; padding: 0.625rem 0.75rem; font-size: 0.8125rem; border: 1px solid var(--border); background: var(--card); color: var(--text); resize: none; height: 3rem; border-radius: 0.5rem; font-family: inherit; }
+#send-btn { padding: 0.625rem 1.25rem; background: var(--accent); color: var(--send-text); border: none; border-radius: 0.5rem; cursor: pointer; font-weight: 700; font-size: 0.8125rem; min-height: 2.75rem; }
+#send-btn:disabled { opacity: .5; cursor: not-allowed; }
+.loading-msg { color: var(--muted); font-style: italic; font-size: 0.75rem; }
+.empty-chat { text-align: center; color: var(--muted); margin-top: 2.5rem; }
+.empty-chat h2 { font-size: 1.125rem; margin-bottom: 0.375rem; color: var(--text); }
+.empty-chat p { font-size: 0.8125rem; max-width: 500px; margin: 0 auto 1rem; }
+.empty-chat .examples { display: flex; flex-wrap: wrap; gap: 0.375rem; justify-content: center; }
+.empty-chat .examples button {
+  font-size: 0.6875rem; padding: 0.5rem 0.875rem; background: var(--card); border: 1px solid var(--border);
+  color: var(--text); cursor: pointer; border-radius: 0.375rem; min-height: 2.75rem;
+}
+.empty-chat .examples button:hover { border-color: var(--accent); }
+
+/* Toast notifications */
+.toast-container { position: fixed; bottom: 1rem; right: 1rem; z-index: 200; display: flex; flex-direction: column; gap: 0.5rem; }
+.toast { background: var(--toast-bg); color: var(--toast-text); padding: 0.75rem 1rem; border-radius: 0.5rem; font-size: 0.8125rem; box-shadow: 0 4px 16px rgba(0,0,0,.2); max-width: 360px; animation: toastIn .3s ease-out; }
+.toast.error { border-left: 3px solid var(--danger); }
+@keyframes toastIn { from { opacity: 0; transform: translateY(0.5rem); } to { opacity: 1; transform: translateY(0); } }
+
+.modal-overlay { display: none; position: fixed; inset: 0; background: var(--overlay); z-index: 100; justify-content: center; align-items: center; }
+.modal-overlay.show { display: flex; }
+.modal {
+  background: var(--card); border: 1px solid var(--border); border-radius: 0.75rem;
+  padding: 1.5rem; max-width: 680px; width: 90%; max-height: 85vh; overflow-y: auto;
+}
+.modal h2 { font-size: 1.125rem; margin-bottom: 1rem; }
+.modal h3 { font-size: 0.875rem; margin: 1rem 0 0.375rem; color: var(--accent); }
+.modal p, .modal li { font-size: 0.8125rem; color: var(--muted); line-height: 1.6; }
+.modal code { background: var(--code-bg); padding: 0.0625rem 0.3125rem; border-radius: 0.1875rem; font-size: 0.6875rem; }
+.modal pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 0.375rem; padding: 0.625rem; overflow-x: auto; font-size: 0.6875rem; margin: 0.375rem 0; }
+.modal .close { float: right; background: none; border: none; font-size: 1.25rem; cursor: pointer; color: var(--muted); min-height: 2.75rem; min-width: 2.75rem; }
+.modal a { color: var(--accent); }
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}
+
+@media (max-width: 1100px) {
+  main { flex-direction: column; }
+  #left { width: 100%; max-height: 10rem; }
+  #viewer-panel { max-height: 300px; flex: none; min-width: 0; }
+  #right { flex: 1; min-height: 300px; }
+}
+@media (max-width: 768px) {
+  .api-bar { gap: 0.375rem; }
+  .api-bar input { max-width: 140px; }
+  .api-bar select { max-width: 140px; }
+  #viewer-panel { max-height: 250px; }
+  .header-actions button { font-size: 0.6875rem; padding: 0.375rem 0.625rem; }
+}
+@media (max-width: 480px) {
+  header h1 { font-size: 0.75rem; }
+  .brand { gap: 0.375rem; }
+  .logo { width: 1.5rem; height: 1.5rem; font-size: 0.625rem; }
+  .api-bar input, .api-bar select { max-width: 100px; font-size: 0.625rem; }
+}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="brand">
+    <div class="logo">FI</div>
+    <h1>FinSight<span>AI</span> &mdash; Agentic RAG for UAE Financial Documents</h1>
+  </div>
+  <div class="header-actions">
+    <button onclick="openModal('sample-modal')">Sample Data</button>
+    <button id="theme-toggle" aria-pressed="false">Dark mode</button>
+  </div>
+</header>
+
+<main>
+  <aside id="left">
+    <div class="panel-section">
+      <h3>Upload Financial PDFs</h3>
+      <label class="upload-btn">Select PDF(s)<input type="file" id="file-upload" accept="application/pdf" multiple hidden></label>
+      <div style="font-size:0.625rem;color:var(--muted);margin-top:0.25rem;">Annual reports, investor presentations, earnings releases, IPO prospectuses, ESG reports</div>
+    </div>
+    <ul id="doc-list">
+      <li style="padding:1rem;text-align:center;color:var(--muted);font-size:0.75rem;">Upload PDFs to extract text.<br>Then ask questions below.</li>
+    </ul>
+  </aside>
+
+  <section id="viewer-panel" aria-label="PDF Viewer">
+    <div class="viewer-header">
+      <span id="viewer-doc-name">No document selected</span>
+      <div class="viewer-nav">
+        <button id="viewer-prev" onclick="viewerPrevPage()" disabled>Prev</button>
+        <span id="viewer-page-info" style="font-size:0.625rem;color:var(--muted);"></span>
+        <button id="viewer-next" onclick="viewerNextPage()" disabled>Next</button>
+      </div>
+    </div>
+    <div class="viewer-canvas-wrap" id="viewer-canvas-wrap">
+      <div class="viewer-placeholder" id="viewer-placeholder">
+        <div class="ph-icon">&#128196;</div>
+        <div style="font-size:0.8125rem;font-weight:500;color:var(--text);margin-bottom:0.25rem;">No PDF open</div>
+        <div class="ph-sub">Click a document in the sidebar or a citation in the chat to view it here</div>
+      </div>
+      <div class="viewer-loading" id="viewer-loading">Loading page...</div>
+      <canvas id="viewer-canvas"></canvas>
+    </div>
+  </section>
+
+  <section id="right">
+    <div class="api-bar">
+      <label for="gemini-key">Gemini Key</label>
+      <input type="password" id="gemini-key" placeholder="AIza...">
+      <span class="status-dot" id="api-dot" role="status" aria-label="API status"></span>
+      <label for="gemini-model">Model</label>
+      <select id="gemini-model">
+        <optgroup label="Gemma"><option value="gemma-3-27b-it">gemma-3-27b-it</option><option value="gemma-3-12b-it">gemma-3-12b-it</option></optgroup>
+        <optgroup label="Gemini"><option value="gemini-2.5-flash" selected>gemini-2.5-flash</option><option value="gemini-2.0-flash">gemini-2.0-flash</option><option value="gemini-2.5-pro">gemini-2.5-pro</option></optgroup>
+      </select>
+      <button id="list-models-btn">List</button>
+      <span style="font-size:0.625rem;color:var(--muted);" id="index-status"></span>
+    </div>
+    <div id="chat-area">
+      <div id="chat-msgs" aria-live="polite" aria-label="Chat messages">
+        <div class="empty-chat">
+          <h2>FinSight AI</h2>
+          <p>Agentic Multi-Document RAG for UAE-listed companies. Upload financial PDFs, ask natural-language questions. ReAct agent searches across all documents, retrieves evidence, synthesizes cited answers.</p>
+          <p style="font-size:0.6875rem;color:var(--muted);">PDF → extract text → chunk → direct context window → agent → cited answer</p>
+          <div class="examples">
+            <button onclick="setQuery(this.textContent)">Compare Aldar Q1 2026 and Damac FY2025 revenue growth</button>
+            <button onclick="setQuery(this.textContent)">What was Damac's net profit for FY2025 vs FY2024?</button>
+            <button onclick="setQuery(this.textContent)">How much did Aldar's investment properties grow in Q1 2026?</button>
+            <button onclick="setQuery(this.textContent)">Compare gross profit margins of Aldar and Damac</button>
+            <button onclick="setQuery(this.textContent)">What dividends did Damac pay in FY2025?</button>
+            <button onclick="setQuery(this.textContent)">Summarize financing activities and sukuk issuance for Damac FY2025</button>
+          </div>
+        </div>
+      </div>
+      <div class="chat-input-row">
+        <textarea id="chat-input" aria-label="Ask a question about your documents" placeholder="Ask about financial metrics, risks, guidance, comparisons..." rows="1"></textarea>
+        <button id="send-btn">Send</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal-overlay" id="sample-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-label="How to Get Sample Financial Reports">
+    <button class="close" onclick="closeModal('sample-modal')">&times;</button>
+    <h2>How to Get Sample Financial Reports</h2>
+
+    <h3>UAE Companies (DFM / ADX)</h3>
+    <p>All UAE-listed companies publish financials on their IR pages and exchange websites:</p>
+    <ul>
+      <li><b>Emaar Properties</b> — <a href="https://www.emaar.com/en/investor-relations" target="_blank">emaar.com/en/investor-relations</a> → Annual Reports</li>
+      <li><b>Aldar Properties</b> — <a href="https://www.aldar.com/investors" target="_blank">aldar.com/investors</a> → Financial Reports</li>
+      <li><b>ADNOC Distribution</b> — <a href="https://www.adnocdistribution.ae/en/investor-relations" target="_blank">adnocdistribution.ae</a> → Annual Reports</li>
+      <li><b>DEWA</b> — <a href="https://www.dewa.gov.ae/en/investor-relations" target="_blank">dewa.gov.ae/en/investor-relations</a> → Financial Statements</li>
+      <li><b>Emirates NBD</b> — <a href="https://www.emiratesnbd.com/en/investor-relations" target="_blank">emiratesnbd.com</a> → Annual Reports</li>
+      <li><b>FAB (First Abu Dhabi Bank)</b> — <a href="https://www.bankfab.com/en/investor-relations" target="_blank">bankfab.com</a> → Financial Results</li>
+      <li><b>TAQA</b> — <a href="https://www.taqa.com/investor-relations" target="_blank">taqa.com/investor-relations</a> → Annual Reports</li>
+    </ul>
+    <p><b>Tip:</b> Open the PDF annual report in browser, then <b>Print → Save as PDF</b> to get a clean copy. Or download directly from the IR page.</p>
+
+    <h3>US Companies (SEC EDGAR)</h3>
+    <p>All US public company filings are free on SEC EDGAR. Download via browser or command line:</p>
+<pre># Tesla FY2025 10-K
+curl -L -A "your@email.com" -o Tesla_10K.htm \
+  "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm"
+
+# Ford FY2025 10-K
+curl -L -A "your@email.com" -o Ford_10K.htm \
+  "https://www.sec.gov/Archives/edgar/data/37996/000003799626000015/f-20251231.htm"
+
+# Convert HTM to PDF (Chrome headless)
+chrome --headless --no-pdf-header-footer --print-to-pdf=Ford_10K.pdf Ford_10K.htm</pre>
+    <p>Or visit <a href="https://www.sec.gov/edgar/searchedgar/companysearch" target="_blank">sec.gov/edgar/searchedgar/companysearch</a>, search a company, pick the latest <b>10-K</b> (annual) or <b>10-Q</b> (quarterly), and open the <b>.htm</b> filing. Use <b>Print → Save as PDF</b> in your browser.</p>
+
+    <h3>Other Sources</h3>
+    <ul>
+      <li><b>Earnings call transcripts</b> — <a href="https://seekingalpha.com" target="_blank">seekingalpha.com</a>, <a href="https://www.fool.com/earnings" target="_blank">fool.com/earnings</a></li>
+      <li><b>Investor presentations</b> — Company IR pages (usually under "Presentations" or "Events")</li>
+      <li><b>ESG / Sustainability reports</b> — Company IR pages (separate from annual reports)</li>
+      <li><b>IPO prospectuses</b> — Exchange websites (DFM, ADX) or company IR pages</li>
+    </ul>
+
+    <h3>Quick Test</h3>
+    <p>For a fast test without downloading: open any company's annual report PDF in your browser, <b>Print → Save as PDF</b> (this cleans the file), then upload here. Two reports from the same sector = instant comparative analysis.</p>
+  </div>
+</div>
+
+<div class="toast-container" id="toast-container" aria-live="assertive"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+// ── State ──
+const S = {
+  files: [],           // { id, name, chunks: [{text, page}], indexed, pdfData }
+  chatHistory: [],     // { role, text }
+  isLoading: false,
+  isIndexing: false,
+  viewer: { doc: null, page: 1, pdfDoc: null }
+};
+
+const $ = id => document.getElementById(id);
+const E = {
+  fileUpload: $('file-upload'), docList: $('doc-list'),
+  geminiKey: $('gemini-key'), apiDot: $('api-dot'),
+  chatMsgs: $('chat-msgs'), chatInput: $('chat-input'), sendBtn: $('send-btn'),
+  indexStatus: $('index-status')
+};
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+// ── Toast (replaces alert) ──
+function toast(msg, type) {
+  const container = $('toast-container');
+  const el = document.createElement('div');
+  el.className = 'toast' + (type === 'error' ? ' error' : '');
+  el.textContent = msg;
+  container.appendChild(el);
+  setTimeout(() => { el.remove(); }, 4000);
+}
+
+// ── Persistence ──
+['gemini-key','gemini-model'].forEach(id => {
+  const el = $(id); if (!el) return;
+  const v = localStorage.getItem('finsight:' + id); if (v) el.value = v;
+  el.addEventListener('change', () => localStorage.setItem('finsight:' + id, el.value));
+});
+
+// Theme: stored > system > light
+(function initTheme() {
+  const stored = localStorage.getItem('finsight:theme');
+  const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+  const isDark = stored ? stored === 'dark' : prefersDark;
+  if (isDark) document.body.classList.add('dark');
+  updateThemeToggle(isDark);
+})();
+
+function updateThemeToggle(isDark) {
+  const btn = $('theme-toggle');
+  btn.textContent = isDark ? 'Light mode' : 'Dark mode';
+  btn.setAttribute('aria-pressed', String(isDark));
+}
+
+$('theme-toggle').addEventListener('click', () => {
+  const isDark = document.body.classList.toggle('dark');
+  localStorage.setItem('finsight:theme', isDark ? 'dark' : 'light');
+  updateThemeToggle(isDark);
+});
+
+// ── Events ──
+E.geminiKey.addEventListener('input', e => { E.apiDot.classList.toggle('on', e.target.value.trim().length > 20); });
+E.fileUpload.addEventListener('change', handleFiles);
+E.sendBtn.addEventListener('click', send);
+E.chatInput.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } });
+$('list-models-btn').addEventListener('click', listModels);
+
+// ── Modal with focus trap & Escape ──
+let lastFocusedEl = null;
+
+function openModal(id) {
+  lastFocusedEl = document.activeElement;
+  const modal = $(id);
+  modal.classList.add('show');
+  const closeBtn = modal.querySelector('.close');
+  if (closeBtn) closeBtn.focus();
+  document.addEventListener('keydown', modalEscHandler);
+}
+
+function closeModal(id) {
+  const modal = $(id);
+  modal.classList.remove('show');
+  document.removeEventListener('keydown', modalEscHandler);
+  if (lastFocusedEl) { lastFocusedEl.focus(); lastFocusedEl = null; }
+}
+
+function modalEscHandler(e) {
+  if (e.key === 'Escape') {
+    document.querySelectorAll('.modal-overlay.show').forEach(m => closeModal(m.id));
+  }
+}
+
+document.querySelectorAll('.modal-overlay').forEach(o => o.addEventListener('click', e => { if (e.target === o) closeModal(o.id); }));
+
+function setQuery(t) { E.chatInput.value = t; E.chatInput.focus(); }
+
+// ── PDF Processing ──
+async function handleFiles(e) {
+  for (const file of Array.from(e.target.files)) {
+    if (file.type !== 'application/pdf') { toast('PDF files only.', 'error'); continue; }
+    const id = 'doc_' + Math.random().toString(36).substr(2, 9);
+    const obj = { id, name: file.name, file, chunks: [], indexed: false };
+    S.files.push(obj);
+    renderDocList();
+    await indexDocument(obj);
+  }
+  e.target.value = '';
+}
+
+async function indexDocument(doc) {
+  S.isIndexing = true; E.apiDot.classList.add('indexing');
+  updateDocItem(doc);
+  E.indexStatus.textContent = `Indexing ${doc.name}...`;
+
+  try {
+    const buf = await doc.file.arrayBuffer();
+    doc.pdfData = buf.slice(0);
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    const pages = [];
+    for (let i = 1; i <= pdf.numPages; i++) {
+      const p = await pdf.getPage(i);
+      const c = await p.getTextContent();
+      pages.push({ page: i, text: c.items.map(it => it.str).join(' ') });
+    }
+
+    const chunks = [];
+    for (const pg of pages) {
+      const words = pg.text.split(/\s+/);
+      const chunkSize = 400, overlap = 80;
+      for (let i = 0; i < words.length; i += chunkSize - overlap) {
+        const chunkText = words.slice(i, i + chunkSize).join(' ');
+        if (chunkText.length < 50) continue;
+        chunks.push({ text: chunkText, page: pg.page, embedding: null });
+      }
+    }
+
+    doc.chunks = chunks;
+    doc.indexed = true;
+    E.indexStatus.textContent = `${S.files.filter(f => f.indexed).length} doc(s) loaded (${S.files.reduce((s,f) => s + f.chunks.length, 0)} chunks total)`;
+  } catch (e) {
+    console.error(e);
+    E.indexStatus.textContent = `Load failed: ${e.message}`;
+    toast(`Failed to index ${doc.name}: ${e.message}`, 'error');
+    doc.chunks = [];
+  } finally {
+    S.isIndexing = false; E.apiDot.classList.remove('indexing');
+    updateDocItem(doc);
+    renderDocList();
+  }
+}
+
+// ── Gemini Chat ──
+async function chatGemini(sysPrompt, userMsg, history) {
+  const key = E.geminiKey.value.trim(); if (!key) throw new Error('API key required.');
+  const model = $('gemini-model').value;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+  const contents = history.map(m => ({ role: m.role, parts: [{ text: m.text }] }));
+  const isGemma = /gemma/i.test(model);
+  if (isGemma) contents.push({ role: 'user', parts: [{ text: `[SYSTEM]\n${sysPrompt}\n\n[USER]\n${userMsg}` }] });
+  else contents.push({ role: 'user', parts: [{ text: userMsg }] });
+  const payload = { contents, generationConfig: { temperature: 0.2, maxOutputTokens: 4096 } };
+  if (!isGemma) payload.systemInstruction = { parts: [{ text: sysPrompt }] };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 90000);
+  try {
+    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload), signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error?.message || `HTTP ${res.status}`); }
+    const d = await res.json();
+    return d.candidates?.[0]?.content?.parts?.[0]?.text || '';
+  } catch (e) {
+    clearTimeout(timer);
+    if (e.name === 'AbortError') throw new Error('Request timed out (90s).');
+    throw e;
+  }
+}
+
+// ── ReAct Agent (direct context, no embeddings) ──
+async function runAgent(query) {
+  const key = E.geminiKey.value.trim();
+  if (!key) throw new Error('Gemini API key required.');
+  const indexed = S.files.filter(f => f.indexed);
+  if (!indexed.length) throw new Error('No documents loaded. Upload and wait for text extraction.');
+
+  const MAX_WORDS = 80000;
+  let allChunks = [];
+  for (const doc of indexed) {
+    for (const c of doc.chunks) {
+      allChunks.push({ doc: doc.name, page: c.page, text: c.text });
+    }
+  }
+  let totalWords = 0;
+  const included = [];
+  for (const c of allChunks) {
+    const wc = c.text.split(/\s+/).length;
+    if (totalWords + wc > MAX_WORDS) break;
+    included.push(c);
+    totalWords += wc;
+  }
+  addAgentLog(`Loaded ${included.length} chunks (${totalWords} words) from ${indexed.length} doc(s) into context window.`);
+
+  const context = included.map((c, i) => `--- ${c.doc} | page ${c.page} ---\n${c.text}`).join('\n\n');
+
+  const sysPrompt = `You are FinSight AI, an expert financial analyst for UAE-listed companies. Answer the user's question using the provided document passages.
+
+CRITICAL FORMATTING RULES:
+- NEVER output raw chunk numbers like "[11]" or "[208]". Those are internal indices, NOT citations.
+- Cite sources as: [Document Name p.X]. Example: [Damac Real Estate Development Limited p.51].
+- Write a proper analyst report. Do NOT dump raw search results.
+- For comparisons, use a table then explain the numbers in prose.
+- Be quantitative. Use exact figures. Note which periods the numbers cover.
+- If data is from different time periods (e.g. Q1 vs full year), clearly state this and do not directly compare annualized vs quarterly figures without adjustment.
+
+DOCUMENTS:
+${context}`;
+
+  const userMsg = `QUERY: ${query}`;
+  let response = await chatGemini(sysPrompt, userMsg, []);
+
+  response = response.replace(/SEARCH:\s*.+/i, '').trim();
+  return { response, chunksUsed: included.length, totalWords };
+}
+
+// ── Send ──
+async function send() {
+  const text = E.chatInput.value.trim();
+  if (!text || S.isLoading) return;
+  if (S.isIndexing) { toast('Still indexing documents. Wait a moment.', 'error'); return; }
+  if (!S.files.some(f => f.indexed)) { toast('Upload and index at least one PDF first.', 'error'); return; }
+
+  E.chatInput.value = '';
+  S.chatHistory.push({ role: 'user', text });
+  renderChat();
+  S.isLoading = true; E.sendBtn.disabled = true;
+  showLoading(true);
+
+  try {
+    const result = await runAgent(text);
+    const answer = result.response + `\n\n---\n*${result.chunksUsed} chunks (${result.totalWords} words) from ${S.files.filter(f => f.indexed).length} doc(s) in context.*`;
+    S.chatHistory.push({ role: 'model', text: answer });
+  } catch (e) {
+    S.chatHistory.push({ role: 'model', text: `**ERROR:** ${e.message}` });
+    toast(e.message, 'error');
+  } finally {
+    S.isLoading = false; E.sendBtn.disabled = false;
+    showLoading(false); renderChat();
+  }
+}
+
+// ── Render ──
+function renderDocList() {
+  E.docList.innerHTML = '';
+  if (!S.files.length) {
+    E.docList.innerHTML = '<li style="padding:1rem;text-align:center;color:var(--muted);font-size:0.75rem;">Upload PDFs to extract text.<br>Then ask questions below.</li>';
+    return;
+  }
+  S.files.forEach(f => {
+    const li = document.createElement('li');
+    li.className = `doc-item${f.indexed ? ' indexed' : ''}${S.isIndexing && !f.indexed ? ' indexing' : ''}`;
+    li.innerHTML = `<span class="name">${f.name}</span><span class="meta">${f.indexed ? f.chunks.length + ' chunks' : 'indexing...'}</span><button class="del" onclick="deleteDoc('${f.id}',event)" aria-label="Remove ${f.name}">&times;</button>`;
+    if (f.indexed) {
+      li.setAttribute('tabindex', '0');
+      li.setAttribute('role', 'button');
+      li.setAttribute('aria-label', `View ${f.name}`);
+      li.onclick = () => showSource(f.name, 1);
+      li.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); showSource(f.name, 1); } });
+    }
+    E.docList.appendChild(li);
+  });
+}
+
+function updateDocItem(doc) {
+  const items = E.docList.querySelectorAll('.doc-item');
+  items.forEach(li => {
+    if (li.querySelector('.name')?.textContent === doc.name) {
+      li.className = `doc-item${doc.indexed ? ' indexed' : ''}${S.isIndexing && !doc.indexed ? ' indexing' : ''}`;
+      const meta = li.querySelector('.meta');
+      if (meta) meta.textContent = doc.indexed ? doc.chunks.length + ' chunks' : 'indexing...';
+    }
+  });
+}
+
+function deleteDoc(id, e) {
+  e.stopPropagation();
+  S.files = S.files.filter(f => f.id !== id);
+  renderDocList();
+  E.indexStatus.textContent = `${S.files.filter(f => f.indexed).length} doc(s) indexed`;
+}
+
+function renderChat() {
+  E.chatMsgs.innerHTML = '';
+  if (!S.chatHistory.length) {
+    E.chatMsgs.innerHTML = `<div class="empty-chat">
+      <h2>FinSight AI</h2>
+      <p>Agentic Multi-Document RAG for UAE-listed companies. Upload financial PDFs, ask natural-language questions. ReAct agent searches across all documents, retrieves evidence, synthesizes cited answers.</p>
+      <p style="font-size:0.6875rem;color:var(--muted);">PDF → extract text → chunk → direct context window → agent → cited answer</p>
+      <div class="examples">
+        <button onclick="setQuery(this.textContent)">Compare Aldar Q1 2026 and Damac FY2025 revenue growth</button>
+        <button onclick="setQuery(this.textContent)">What was Damac's net profit for FY2025 vs FY2024?</button>
+        <button onclick="setQuery(this.textContent)">How much did Aldar's investment properties grow in Q1 2026?</button>
+        <button onclick="setQuery(this.textContent)">Compare gross profit margins of Aldar and Damac</button>
+        <button onclick="setQuery(this.textContent)">What dividends did Damac pay in FY2025?</button>
+        <button onclick="setQuery(this.textContent)">Summarize financing activities and sukuk issuance for Damac FY2025</button>
+      </div>
+    </div>`;
+    return;
+  }
+  S.chatHistory.forEach(m => {
+    const div = document.createElement('div');
+    div.className = `msg ${m.role === 'user' ? 'user' : 'bot'}`;
+    if (m.role === 'user') {
+      div.textContent = m.text;
+    } else {
+      div.innerHTML = md(m.text).replace(/\[([^\]]+?)\s+p+p?\.?\s*([0-9,\- ]+)\]/gi, (match, docName, pageNum) => {
+        const p = parseInt(pageNum);
+        if (p) return `<a class="citation" role="button" tabindex="0" onclick="showSource('${docName.replace(/'/g,"\\'")}',${p})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();showSource('${docName.replace(/'/g,"\\'")}',${p})}" title="Open ${docName} at page ${p}">${match}</a>`;
+        return `<span class="citation">${match}</span>`;
+      });
+    }
+    E.chatMsgs.appendChild(div);
+  });
+  E.chatMsgs.scrollTop = E.chatMsgs.scrollHeight;
+}
+
+function addAgentLog(msg) {
+  const div = document.createElement('div');
+  div.className = 'agent-log';
+  div.innerHTML = `<span>agent</span> ${msg}`;
+  E.chatMsgs.appendChild(div);
+  E.chatMsgs.scrollTop = E.chatMsgs.scrollHeight;
+}
+
+function showLoading(on) {
+  if (on) {
+    const d = document.createElement('div'); d.id = 'loading';
+    d.className = 'msg bot loading-msg'; d.textContent = 'Agent working...';
+    E.chatMsgs.appendChild(d);
+    E.chatMsgs.scrollTop = E.chatMsgs.scrollHeight;
+  } else {
+    const e = document.getElementById('loading'); if (e) e.remove();
+  }
+}
+
+// ── Markdown ──
+function md(s) {
+  let t = s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const cb = [];
+  t = t.replace(/```[\s\S]*?```/g, m => { cb.push(`<pre><code>${m.replace(/```\w*\n?/,'').replace(/\n```$/,'')}</code></pre>`); return `\0CB${cb.length-1}\0`; });
+  t = t.replace(/^(\|.+\|)\n(\|[\s\-:|]+\|)\n((?:\|.*\|\n?)+)/gm, (_,h,__,b) => {
+    const hc = h.split('|').filter(c=>c.trim()).map(c=>`<th>${c.trim()}</th>`).join('');
+    const rows = b.trim().split('\n').map(r => '<tr>'+r.split('|').filter(c=>c.trim()).map(c=>`<td>${c.trim()}</td>`).join('')+'</tr>').join('');
+    return `<table><thead><tr>${hc}</tr></thead><tbody>${rows}</tbody></table>`;
+  });
+  t = t.replace(/^#### (.+)$/gm,'<h4>$1</h4>').replace(/^### (.+)$/gm,'<h3>$1</h3>').replace(/^## (.+)$/gm,'<h2>$1</h2>').replace(/^# (.+)$/gm,'<h1>$1</h1>');
+  t = t.replace(/^---+$/gm,'<hr>').replace(/^&gt; (.+)$/gm,'<blockquote>$1</blockquote>');
+  t = t.replace(/((?:^[\*\-+] .+\n?)+)/gm, m => '<ul>'+m.trim().split('\n').map(l=>`<li>${l.replace(/^[\*\-+]\s+/,'')}</li>`).join('')+'</ul>');
+  t = t.replace(/((?:^\d+\. .+\n?)+)/gm, m => '<ol>'+m.trim().split('\n').map(l=>`<li>${l.replace(/^\d+\.\s+/,'')}</li>`).join('')+'</ol>');
+  t = t.replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(?<!\*)\*([^*]+)\*(?!\*)/g,'<em>$1</em>').replace(/`([^`]+)`/g,'<code>$1</code>');
+  t = t.replace(/\n{2,}/g,'</p><p>').replace(/\n/g,'<br>');
+  t = t.split('</p><p>').map(p => /^\s*<(h\d|ul|ol|li|table|thead|tbody|tr|th|td|pre|hr|blockquote)/.test(p.trim()) ? p : (p.trim()?`<p>${p}</p>`:p)).join('</p><p>');
+  t = t.replace(/<p>\s*<\/p>/g,'').replace(/<p>\s*(<(?:h\d|ul|ol|table|pre|hr|blockquote)[^>]*>)/g,'$1').replace(/(<\/(?:h\d|ul|ol|table|pre|blockquote)>[^<]*)\s*<\/p>/g,'$1');
+  t = t.replace(/\0CB(\d+)\0/g, (_,i) => cb[+i]);
+  return t;
+}
+
+// ── List Models ──
+async function listModels() {
+  const key = E.geminiKey.value.trim();
+  if (!key) { toast('Enter API key first.', 'error'); return; }
+  const sel = $('gemini-model');
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${key}`);
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    const d = await r.json();
+    const models = (d.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent'));
+    if (!models.length) { toast('No models available for this API key.', 'error'); return; }
+    const groups = { Gemma:[], Gemini:[], Other:[] };
+    models.forEach(m => { const n = m.name.replace(/^models\//,''); if (/gemma/i.test(n)) groups.Gemma.push(n); else if (/gemini/i.test(n)) groups.Gemini.push(n); else groups.Other.push(n); });
+    let h = ''; ['Gemma','Gemini','Other'].forEach(g => { if (groups[g].length) h += `<optgroup label="${g}">${groups[g].map(n=>`<option value="${n}">${n}</option>`).join('')}</optgroup>`; });
+    sel.innerHTML = h;
+  } catch(e) { console.error(e); toast('Failed to list models. Check your API key and connection.', 'error'); }
+}
+
+// ── PDF Viewer ──
+async function showSource(docName, pageNum) {
+  try {
+    const indexed = S.files.filter(f => f.indexed && f.pdfData);
+    let doc = indexed.find(f => f.name.toLowerCase().includes(docName.toLowerCase()) || docName.toLowerCase().includes(f.name.toLowerCase()));
+    if (!doc) {
+      const words = docName.toLowerCase().split(/\s+/).filter(w => w.length > 2);
+      doc = indexed.find(f => words.some(w => f.name.toLowerCase().includes(w)));
+    }
+    if (!doc) { toast(`Document not found: ${docName}`, 'error'); return; }
+
+    $('viewer-placeholder').style.display = 'none';
+    $('viewer-doc-name').textContent = doc.name;
+
+    if (S.viewer.doc !== doc || !S.viewer.pdfDoc) {
+      S.viewer.doc = doc;
+      S.viewer.pdfDoc = await pdfjsLib.getDocument({ data: doc.pdfData.slice(0) }).promise;
+    }
+
+    S.viewer.page = Math.min(pageNum, S.viewer.pdfDoc.numPages);
+    await renderPDFPage();
+  } catch (e) {
+    console.error('showSource error:', e);
+    toast(`PDF viewer error: ${e.message}`, 'error');
+  }
+}
+
+async function renderPDFPage() {
+  try {
+    const { pdfDoc, page } = S.viewer;
+    if (!pdfDoc) return;
+    const loading = $('viewer-loading');
+    loading.classList.add('show');
+    const pg = await pdfDoc.getPage(page);
+    const vp = pg.getViewport({ scale: 1.5 });
+    const canvas = $('viewer-canvas');
+    canvas.width = vp.width;
+    canvas.height = vp.height;
+    canvas.style.width = Math.min(vp.width, canvas.parentElement.clientWidth - 24) + 'px';
+    const ctx = canvas.getContext('2d');
+    await pg.render({ canvasContext: ctx, viewport: vp }).promise;
+    loading.classList.remove('show');
+    canvas.classList.add('show');
+    $('viewer-page-info').textContent = `Page ${page} / ${pdfDoc.numPages}`;
+    $('viewer-prev').disabled = page <= 1;
+    $('viewer-next').disabled = page >= pdfDoc.numPages;
+  } catch (e) {
+    console.error('renderPDFPage error:', e);
+    $('viewer-loading').classList.remove('show');
+    toast('Failed to render PDF page.', 'error');
+  }
+}
+
+function viewerPrevPage() {
+  if (S.viewer.page > 1) { S.viewer.page--; renderPDFPage(); }
+}
+function viewerNextPage() {
+  if (S.viewer.pdfDoc && S.viewer.page < S.viewer.pdfDoc.numPages) { S.viewer.page++; renderPDFPage(); }
+}
+function closeViewer() {
+  S.viewer = { doc: null, page: 1, pdfDoc: null };
+  const canvas = $('viewer-canvas');
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  canvas.width = 0; canvas.height = 0;
+  canvas.classList.remove('show');
+  $('viewer-placeholder').style.display = 'block';
+  $('viewer-doc-name').textContent = 'No document selected';
+  $('viewer-page-info').textContent = '';
+  $('viewer-prev').disabled = true;
+  $('viewer-next').disabled = true;
+}
+</script>
+</body>
+</html>
